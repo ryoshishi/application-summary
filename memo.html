@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Memo (Dropbox Overwrite)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #18181b; color: #f4f4f5; }
+    header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; background: #27272a; border-bottom: 1px solid #3f3f46; }
+    button, input { font-size: 14px; padding: 8px 10px; border-radius: 6px; border: 1px solid #52525b; background: #18181b; color: #f4f4f5; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    button.secondary { background: #3f3f46; border-color: #52525b; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .layout { display: grid; grid-template-columns: 280px 1fr; height: calc(100vh - 62px); }
+    aside { border-right: 1px solid #3f3f46; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .memo-btn { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: #e4e4e7; padding: 8px; border-radius: 6px; }
+    .memo-btn.active { background: #1d4ed8; border-color: #3b82f6; }
+    main { display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+    .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    textarea { flex: 1; width: 100%; box-sizing: border-box; font-size: 15px; line-height: 1.6; padding: 12px; border-radius: 8px; border: 1px solid #3f3f46; background: #09090b; color: #f4f4f5; resize: none; }
+    #status { font-size: 13px; color: #a1a1aa; }
+    @media (max-width: 768px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      aside { max-height: 220px; }
+      textarea { min-height: 55vh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="loginBtn">Dropbox連携</button>
+    <button id="reloadBtn" class="secondary" disabled>一覧更新</button>
+    <a href="./index.html" style="color:#93c5fd;font-size:13px;text-decoration:none;">← MDエディタへ</a>
+    <span id="status">未接続</span>
+  </header>
+
+  <div class="layout">
+    <aside id="memoList"></aside>
+    <main>
+      <div class="bar">
+        <input id="fileNameInput" type="text" placeholder="例: 思いつき.md" style="min-width: 200px;" />
+        <button id="saveBtn" disabled>上書き保存</button>
+        <button id="newDraftBtn" class="secondary" disabled>入力欄をクリア</button>
+      </div>
+      <textarea id="editor" placeholder="メモを選んで編集するか、新しい名前で上書き保存してね"></textarea>
+    </main>
+  </div>
+
+  <script>
+    // ===== ここを自分の環境に合わせて書き換え =====
+    const APP_KEY = "r4tned9k7cz5o1x";
+    const REDIRECT_URI = "https://ryoshishi.github.io/md-editor/memo.html";
+    const MEMO_FOLDER = "/メモ";
+    // ===========================================
+
+    const STORAGE_KEY = "dbx_pkce_memo_v1";
+    let accessToken = sessionStorage.getItem("dbx_access_token") || null;
+    let memos = [];
+    let currentRev = null;
+    let activePath = null;
+
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (msg) => { $("status").textContent = msg; };
+
+    function toAsciiJsonHeader(obj) {
+      return JSON.stringify(obj).replace(/[\u007f-\uffff]/g, (ch) =>
+        "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0")
+      );
+    }
+
+    function base64UrlEncode(buf) {
+      return btoa(String.fromCharCode(...new Uint8Array(buf)))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+    function randomString(len = 64) {
+      const arr = new Uint8Array(len);
+      crypto.getRandomValues(arr);
+      return base64UrlEncode(arr).slice(0, len);
+    }
+    async function sha256Base64Url(verifier) {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+      return base64UrlEncode(digest);
+    }
+
+    async function startLogin() {
+      const verifier = randomString(64);
+      const challenge = await sha256Base64Url(verifier);
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ verifier }));
+      const url = new URL("https://www.dropbox.com/oauth2/authorize");
+      url.searchParams.set("client_id", APP_KEY);
+      url.searchParams.set("response_type", "code");
+      url.searchParams.set("code_challenge", challenge);
+      url.searchParams.set("code_challenge_method", "S256");
+      url.searchParams.set("redirect_uri", REDIRECT_URI);
+      url.searchParams.set("token_access_type", "offline");
+      location.href = url.toString();
+    }
+
+    async function handleOAuthCallback() {
+      const code = new URLSearchParams(location.search).get("code");
+      if (!code) return;
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
+      if (!saved?.verifier) return;
+
+      const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          client_id: APP_KEY,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: saved.verifier,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error_description || "認証失敗");
+      accessToken = json.access_token;
+      sessionStorage.setItem("dbx_access_token", accessToken);
+      history.replaceState({}, "", REDIRECT_URI);
+    }
+
+    async function loadMemos() {
+      setStatus("メモ一覧取得中...");
+      const res = await fetch("https://api.dropboxapi.com/2/files/list_folder", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ path: MEMO_FOLDER, recursive: false }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_summary || "一覧取得失敗");
+
+      memos = data.entries
+        .filter((e) => e[".tag"] === "file")
+        .sort((a, b) => (b.server_modified || "").localeCompare(a.server_modified || ""));
+
+      renderList();
+      $("saveBtn").disabled = false;
+      $("newDraftBtn").disabled = false;
+      setStatus(`読込完了: ${memos.length}件`);
+    }
+
+    function renderList() {
+      const box = $("memoList");
+      box.innerHTML = "";
+      memos.forEach((m) => {
+        const btn = document.createElement("button");
+        btn.className = "memo-btn" + (activePath === m.path_lower ? " active" : "");
+        btn.textContent = m.name;
+        btn.onclick = () => openMemo(m).catch((e) => setStatus(e.message));
+        box.appendChild(btn);
+      });
+    }
+
+    async function openMemo(m) {
+      activePath = m.path_lower;
+      renderList();
+      const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Dropbox-API-Arg": toAsciiJsonHeader({ path: m.path_lower }),
+        },
+      });
+      if (!res.ok) throw new Error(`読込失敗 (${res.status})`);
+      const metaHeader = res.headers.get("Dropbox-API-Result");
+      if (metaHeader) {
+        const meta = JSON.parse(metaHeader);
+        currentRev = meta.rev || m.rev || null;
+      } else {
+        currentRev = m.rev || null;
+      }
+      $("editor").value = await res.text();
+      $("fileNameInput").value = m.name;
+      setStatus(`編集中: ${m.path_display}`);
+    }
+
+    async function saveOverwrite() {
+      let name = $("fileNameInput").value.trim();
+      if (!name) return alert("ファイル名を入れてね");
+      if (!name.toLowerCase().endsWith(".md")) name += ".md";
+      const safeName = name.split("/").pop();
+      const targetPath = `${MEMO_FOLDER.replace(/\/+$/, "")}/${safeName}`;
+
+      // 同じファイルを上書きするときだけ rev 競合チェックを入れる
+      const mode = (activePath === targetPath.toLowerCase() && currentRev)
+        ? { ".tag": "update", update: currentRev }
+        : { ".tag": "overwrite" };
+
+      const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/octet-stream",
+          "Dropbox-API-Arg": toAsciiJsonHeader({
+            path: targetPath,
+            mode,
+            autorename: false,
+            mute: false,
+          }),
+        },
+        body: new TextEncoder().encode($("editor").value),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_summary || `保存失敗 (${res.status})`);
+
+      activePath = data.path_lower;
+      currentRev = data.rev;
+      await loadMemos();
+      setStatus(`上書き保存完了: ${data.path_display}`);
+    }
+
+    $("loginBtn").onclick = () => startLogin().catch((e) => setStatus(e.message));
+    $("reloadBtn").onclick = () => loadMemos().catch((e) => setStatus(e.message));
+    $("saveBtn").onclick = () => saveOverwrite().catch((e) => setStatus(e.message));
+    $("newDraftBtn").onclick = () => {
+      activePath = null;
+      currentRev = null;
+      $("fileNameInput").value = "";
+      $("editor").value = "";
+      renderList();
+    };
+
+    (async () => {
+      try {
+        await handleOAuthCallback();
+        if (accessToken) {
+          $("reloadBtn").disabled = false;
+          await loadMemos();
+        }
+      } catch (e) {
+        setStatus(`エラー: ${e.message}`);
+      }
+    })();
+  </script>
+</body>
+</html>
