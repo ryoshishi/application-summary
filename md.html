@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MD Editor (Dropbox)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #18181b; color: #f4f4f5; }
+    header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; background: #27272a; border-bottom: 1px solid #3f3f46; }
+    button, input { font-size: 14px; padding: 8px 10px; border-radius: 6px; border: 1px solid #52525b; background: #18181b; color: #f4f4f5; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    button.secondary { background: #3f3f46; border-color: #52525b; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .layout { display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 62px); }
+    aside { border-right: 1px solid #3f3f46; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .path-bar { font-size: 12px; color: #d4d4d8; background: #27272a; padding: 8px; border-radius: 6px; word-break: break-all; }
+    .nav-row { display: flex; gap: 6px; }
+    .nav-row input { flex: 1; min-width: 0; }
+    .entry-btn { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: #e4e4e7; padding: 8px; border-radius: 6px; }
+    .entry-btn:hover { background: #27272a; }
+    .entry-btn.folder { border-color: #3f3f46; background: #1f1f23; }
+    .entry-btn.active { background: #1d4ed8; border-color: #3b82f6; }
+    .tag { font-size: 11px; color: #93c5fd; }
+    .meta { font-size: 11px; color: #a1a1aa; word-break: break-all; }
+    main { display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+    .save-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    textarea { flex: 1; width: 100%; box-sizing: border-box; font-size: 15px; line-height: 1.6; padding: 12px; border-radius: 8px; border: 1px solid #3f3f46; background: #09090b; color: #f4f4f5; resize: none; }
+    #status { font-size: 13px; color: #a1a1aa; }
+    @media (max-width: 768px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      aside { max-height: 300px; }
+      textarea { min-height: 50vh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="loginBtn">Dropbox連携</button>
+    <button id="reloadBtn" class="secondary" disabled>一覧更新</button>
+    <span id="status">未接続</span>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div class="path-bar" id="currentPathView">現在地: ルート（創作 / 日常）</div>
+      <div class="nav-row">
+        <button id="upBtn" class="secondary" disabled>↑ 戻る</button>
+        <input id="searchInput" type="search" placeholder="ファイル名・パス検索..." />
+      </div>
+      <div id="fileList"></div>
+    </aside>
+
+    <main>
+      <div class="save-bar">
+        <label>保存ファイル名（一時的フォルダへ新規のみ）:</label>
+        <input id="fileNameInput" type="text" placeholder="例: 2026-12-24.md" style="min-width: 220px;" />
+        <button id="saveNewBtn" disabled>「一時的」に新規保存</button>
+      </div>
+      <textarea id="editor" placeholder="フォルダを掘って .md を選ぶとここに読み込まれるよ"></textarea>
+    </main>
+  </div>
+
+  <script>
+    // ===== ここを自分の環境に合わせて書き換え =====
+    const APP_KEY = "r4tned9k7cz5o1x";
+    const REDIRECT_URI = "https://ryoshishi.github.io/md-editor/";
+    const SOURCE_FOLDERS = ["/創作", "/日常"];
+    const TARGET_FOLDER = "/一時的";
+    // ===========================================
+
+    const STORAGE_KEY = "dbx_pkce_state_v1";
+    let accessToken = null;
+    let allEntries = [];
+    let currentFolder = null; // null = ルート（創作/日常の選択画面）
+    let activeFilePath = null;
+
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (msg) => { $("status").textContent = msg; };
+
+    const norm = (p) => p.replace(/\/+$/, "").toLowerCase();
+    const parentOf = (p) => {
+      const idx = p.lastIndexOf("/");
+      return idx <= 0 ? null : p.slice(0, idx);
+    };
+
+    function base64UrlEncode(buf) {
+      return btoa(String.fromCharCode(...new Uint8Array(buf)))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function randomString(len = 64) {
+      const arr = new Uint8Array(len);
+      crypto.getRandomValues(arr);
+      return base64UrlEncode(arr).slice(0, len);
+    }
+
+    async function sha256Base64Url(verifier) {
+      const data = new TextEncoder().encode(verifier);
+      const digest = await crypto.subtle.digest("SHA-256", data);
+      return base64UrlEncode(digest);
+    }
+
+    async function startLogin() {
+      const verifier = randomString(64);
+      const challenge = await sha256Base64Url(verifier);
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ verifier }));
+
+      const url = new URL("https://www.dropbox.com/oauth2/authorize");
+      url.searchParams.set("client_id", APP_KEY);
+      url.searchParams.set("response_type", "code");
+      url.searchParams.set("code_challenge", challenge);
+      url.searchParams.set("code_challenge_method", "S256");
+      url.searchParams.set("redirect_uri", REDIRECT_URI);
+      url.searchParams.set("token_access_type", "offline");
+      location.href = url.toString();
+    }
+
+    async function handleOAuthCallback() {
+      const params = new URLSearchParams(location.search);
+      const code = params.get("code");
+      if (!code) return;
+
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
+      if (!saved?.verifier) return;
+
+      const body = new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: APP_KEY,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: saved.verifier,
+      });
+
+      const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error_description || "認証失敗");
+
+      accessToken = json.access_token;
+      sessionStorage.setItem("dbx_access_token", accessToken);
+      history.replaceState({}, "", REDIRECT_URI);
+    }
+
+    async function listFolderRecursive(folderPath) {
+      let entries = [];
+      let res = await fetch("https://api.dropboxapi.com/2/files/list_folder", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ path: folderPath, recursive: true }),
+      });
+      let data = await res.json();
+      if (!res.ok) throw new Error(data.error_summary || `${folderPath} の一覧取得失敗`);
+
+      entries.push(...data.entries);
+      while (data.has_more) {
+        res = await fetch("https://api.dropboxapi.com/2/files/list_folder/continue", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ cursor: data.cursor }),
+        });
+        data = await res.json();
+        if (!res.ok) throw new Error(data.error_summary || "一覧継続取得失敗");
+        entries.push(...data.entries);
+      }
+
+      const rootEntry = {
+        ".tag": "folder",
+        name: folderPath.split("/").filter(Boolean).pop() || folderPath,
+        path_display: folderPath,
+        path_lower: norm(folderPath),
+        isRootSource: true,
+      };
+
+      const filtered = entries.filter(
+        (e) => e[".tag"] === "folder" || (e[".tag"] === "file" && e.name.toLowerCase().endsWith(".md"))
+      );
+      return [rootEntry, ...filtered];
+    }
+
+    function renderExplorer() {
+      const q = $("searchInput").value.trim().toLowerCase();
+      const container = $("fileList");
+      container.innerHTML = "";
+
+      if (q) {
+        $("currentPathView").textContent = `検索結果: "${$("searchInput").value.trim()}"`;
+        $("upBtn").disabled = true;
+        const hits = allEntries
+          .filter((e) => e[".tag"] === "file" && (e.name.toLowerCase().includes(q) || e.path_display.toLowerCase().includes(q)))
+          .sort((a, b) => a.path_display.localeCompare(b.path_display, "ja"));
+
+        if (!hits.length) {
+          container.innerHTML = `<div class="meta">該当する .md がないよ</div>`;
+          return;
+        }
+        hits.forEach((file) => container.appendChild(createFileButton(file)));
+        return;
+      }
+
+      if (currentFolder === null) {
+        $("currentPathView").textContent = "現在地: ルート（創作 / 日常）";
+        $("upBtn").disabled = true;
+        SOURCE_FOLDERS.forEach((p) => {
+          const entry = allEntries.find((e) => e.isRootSource && norm(e.path_display) === norm(p)) || {
+            ".tag": "folder",
+            name: p.split("/").pop(),
+            path_display: p,
+            path_lower: norm(p),
+          };
+          container.appendChild(createFolderButton(entry));
+        });
+        return;
+      }
+
+      $("currentPathView").textContent = `現在地: ${currentFolder}`;
+      $("upBtn").disabled = false;
+
+      const curNorm = norm(currentFolder);
+      const folders = allEntries
+        .filter((e) => e[".tag"] === "folder" && !e.isRootSource && norm(parentOf(e.path_display) || "") === curNorm)
+        .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+
+      const files = allEntries
+        .filter((e) => e[".tag"] === "file" && norm(parentOf(e.path_display) || "") === curNorm)
+        .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+
+      folders.forEach((f) => container.appendChild(createFolderButton(f)));
+      files.forEach((file) => container.appendChild(createFileButton(file)));
+
+      if (!folders.length && !files.length) {
+        container.innerHTML = `<div class="meta">このフォルダは空だよ</div>`;
+      }
+    }
+
+    function createFolderButton(folder) {
+      const btn = document.createElement("button");
+      btn.className = "entry-btn folder";
+      btn.innerHTML = `<span class="tag">📁 ${folder.name}</span><span class="meta">${folder.path_display}</span>`;
+      btn.onclick = () => {
+        currentFolder = folder.path_display;
+        renderExplorer();
+      };
+      return btn;
+    }
+
+    function createFileButton(file) {
+      const btn = document.createElement("button");
+      btn.className = "entry-btn" + (activeFilePath === file.path_lower ? " active" : "");
+      btn.innerHTML = `<span>📄 ${file.name}</span><span class="meta">${file.path_display}</span>`;
+      btn.onclick = () => openFile(file).catch((e) => setStatus(e.message));
+      return btn;
+    }
+
+    async function loadAllFiles() {
+      setStatus("一覧取得中...");
+      const results = await Promise.all(SOURCE_FOLDERS.map(listFolderRecursive));
+      allEntries = results.flat();
+      const mdCount = allEntries.filter((e) => e[".tag"] === "file").length;
+      renderExplorer();
+      $("saveNewBtn").disabled = false;
+      setStatus(`読込完了: ${mdCount}件`);
+    }
+
+    async function openFile(file) {
+      activeFilePath = file.path_lower;
+      renderExplorer();
+
+      setStatus(`読み込み中: ${file.name}`);
+      const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Dropbox-API-Arg": JSON.stringify({ path: file.path_lower }),
+        },
+      });
+      if (!res.ok) throw new Error("ファイル読み込み失敗");
+
+      const text = await res.text();
+      $("editor").value = text;
+      $("fileNameInput").value = file.name;
+      setStatus(`編集中: ${file.path_display}`);
+    }
+
+    async function saveAsNewToTemp() {
+      let name = $("fileNameInput").value.trim();
+      if (!name) {
+        alert("ファイル名が入ってないよ");
+        return;
+      }
+      if (!name.toLowerCase().endsWith(".md")) name += ".md";
+
+      const safeName = name.split("/").pop();
+      const targetPath = `${TARGET_FOLDER.replace(/\/+$/, "")}/${safeName}`;
+
+      setStatus(`「一時的」へ新規保存中...`);
+      const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/octet-stream",
+          "Dropbox-API-Arg": JSON.stringify({
+            path: targetPath,
+            mode: { ".tag": "add" },
+            autorename: true,
+            mute: false,
+          }),
+        },
+        body: new TextEncoder().encode($("editor").value),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_summary || "保存失敗");
+      setStatus(`新規保存完了: ${data.path_display}`);
+    }
+
+    $("loginBtn").onclick = () => startLogin().catch((e) => setStatus(e.message));
+    $("reloadBtn").onclick = () => loadAllFiles().catch((e) => setStatus(e.message));
+    $("saveNewBtn").onclick = () => saveAsNewToTemp().catch((e) => setStatus(e.message));
+    $("searchInput").oninput = () => renderExplorer();
+    $("upBtn").onclick = () => {
+      if (!currentFolder) return;
+      const isSource = SOURCE_FOLDERS.some((p) => norm(p) === norm(currentFolder));
+      currentFolder = isSource ? null : parentOf(currentFolder);
+      renderExplorer();
+    };
+
+    (async () => {
+      try {
+        await handleOAuthCallback();
+        accessToken = accessToken || sessionStorage.getItem("dbx_access_token");
+        if (accessToken) {
+          $("reloadBtn").disabled = false;
+          $("saveNewBtn").disabled = false;
+          await loadAllFiles();
+        }
+      } catch (e) {
+        setStatus(`エラー: ${e.message}`);
+      }
+    })();
+  </script>
+</body>
+</html>
+    const btn = document.createElement("button");
+      btn.className = "entry-btn folder";
+      btn.innerHTML = `<span class="tag">📁 ${folder.name}</span><span class="meta">${folder.path_display}</span>`;
+      btn.onclick = () => {
+        currentFolder = folder.path_display;
+        renderExplorer();
+      };
+      return btn;
+    }
+
+    function createFileButton(file) {
+      const btn = document.createElement("button");
+      btn.className = "entry-btn" + (activeFilePath === file.path_lower ? " active" : "");
+      btn.innerHTML = `<span>📄 ${file.name}</span><span class="meta">${file.path_display}</span>`;
+      btn.onclick = () => openFile(file).catch((e) => setStatus(`読込エラー: ${e.message}`));
+      return btn;
+    }
+
+    async function loadAllFiles() {
+      setStatus("一覧取得中...");
+      const results = await Promise.all(SOURCE_FOLDERS.map(listFolderRecursive));
+      allEntries = results.flat();
+      const mdCount = allEntries.filter((e) => e[".tag"] === "file").length;
+      renderExplorer();
+      $("saveNewBtn").disabled = false;
+      setStatus(`読込完了: ${mdCount}件`);
+    }
+
+    async function openFile(file) {
+      activeFilePath = file.path_lower;
+      renderExplorer();
+
+      setStatus(`読み込み中: ${file.name}`);
+      const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Dropbox-API-Arg": toAsciiJsonHeader({ path: file.path_lower }),
+        },
+      });
+      if (!res.ok) throw new Error(`ファイル読み込み失敗 (${res.status})`);
+
+      const text = await res.text();
+      $("editor").value = text;
+      $("fileNameInput").value = file.name;
+      setStatus(`編集中: ${file.path_display}`);
+    }
+
+    async function saveAsNewToTemp() {
+      let name = $("fileNameInput").value.trim();
+      if (!name) {
+        alert("ファイル名が入ってないよ");
+        return;
+      }
+      if (!name.toLowerCase().endsWith(".md")) name += ".md";
+
+      const safeName = name.split("/").pop();
+      const targetPath = `${TARGET_FOLDER.replace(/\/+$/, "")}/${safeName}`;
+
+      setStatus(`「一時的」へ新規保存中...`);
+      const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/octet-stream",
+          "Dropbox-API-Arg": toAsciiJsonHeader({
+            path: targetPath,
+            mode: { ".tag": "add" },
+            autorename: true,
+            mute: false,
+          }),
+        },
+        body: new TextEncoder().encode($("editor").value),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error_summary || `保存失敗 (${res.status})`);
+      setStatus(`新規保存完了: ${data.path_display}`);
+    }
+
+    $("loginBtn").onclick = () => startLogin().catch((e) => setStatus(e.message));
+    $("reloadBtn").onclick = () => loadAllFiles().catch((e) => setStatus(e.message));
+    $("saveNewBtn").onclick = () => saveAsNewToTemp().catch((e) => setStatus(`保存エラー: ${e.message}`));
+    $("searchInput").oninput = () => renderExplorer();
+    $("upBtn").onclick = () => {
+      if (!currentFolder) return;
+      const isSource = SOURCE_FOLDERS.some((p) => norm(p) === norm(currentFolder));
+      currentFolder = isSource ? null : parentOf(currentFolder);
+      renderExplorer();
+    };
+
+    (async () => {
+      try {
+        await handleOAuthCallback();
+        accessToken = accessToken || sessionStorage.getItem("dbx_access_token");
+        if (accessToken) {
+          $("reloadBtn").disabled = false;
+          $("saveNewBtn").disabled = false;
+          await loadAllFiles();
+        }
+      } catch (e) {
+        setStatus(`エラー: ${e.message}`);
+      }
+    })();
+  </script>
+</body>
+</html>
