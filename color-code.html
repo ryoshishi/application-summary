@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>カラーコード</title>
+    <style>
+      :root {
+        --bg: #f4f2ee;
+        --surface: #ffffff;
+        --surface-2: #eceae5;
+        --ink: #23211d;
+        --ink-2: #6d675c;
+        --line: #ddd8cf;
+        --accent: #0e6b5f;
+        --accent-ink: #ffffff;
+        --accent-soft: #dff0ec;
+        --danger: #b3382c;
+        --ok: #2e7d46;
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+          "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP",
+          sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171614;
+          --surface: #22211e;
+          --surface-2: #2c2b27;
+          --ink: #ece9e2;
+          --ink-2: #a49d90;
+          --line: #3a3833;
+          --accent: #3fbfa9;
+          --accent-ink: #0c2420;
+          --accent-soft: #173832;
+          --danger: #e08a7d;
+          --ok: #7cc493;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 15px;
+        line-height: 1.6;
+      }
+      .wrap {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 16px 16px 48px;
+      }
+
+      /* ---------- preview ---------- */
+      .preview-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 4px 2px 8px;
+      }
+      .preview-head h2 {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: .04em;
+        color: var(--ink-2);
+        margin: 0;
+      }
+      .contrast {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--ink-2);
+        white-space: nowrap;
+      }
+      .contrast strong { color: var(--ink); font-size: 14px; }
+      .badge {
+        display: inline-block;
+        font-family: var(--sans);
+        font-size: 11px;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 999px;
+        margin-left: 6px;
+        vertical-align: 1px;
+      }
+      .badge.ok { background: var(--accent-soft); color: var(--accent); }
+      .badge.ng { background: var(--surface-2); color: var(--ink-2); }
+      .preview {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 26px 24px 22px;
+        transition: background-color .12s ease, color .12s ease;
+      }
+      .preview .pv-title {
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 1.35;
+        margin: 0 0 10px;
+      }
+      .preview p { margin: 0 0 10px; font-size: 15.5px; }
+      .preview .pv-small { font-size: 12.5px; opacity: .85; margin-bottom: 0; }
+      .preview .pv-row {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        margin-top: 14px;
+      }
+      .preview .pv-chip {
+        border: 1.5px solid currentColor;
+        border-radius: 999px;
+        padding: 2px 12px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .preview .pv-fill {
+        border-radius: 8px;
+        padding: 3px 14px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      /* ---------- swap ---------- */
+      .swap-row {
+        display: flex;
+        justify-content: center;
+        margin: 14px 0 4px;
+      }
+      .swap-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 8px 18px;
+        font-family: var(--sans);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .swap-btn:active { background: var(--surface-2); }
+      .swap-btn svg { width: 16px; height: 16px; flex: none; }
+
+      /* ---------- color panels ---------- */
+      .panels {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+        margin-top: 10px;
+      }
+      @media (min-width: 720px) {
+        .panels { grid-template-columns: 1fr 1fr; }
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .swatch {
+        width: 52px; height: 52px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        padding: 0;
+        background: none;
+        flex: none;
+        cursor: pointer;
+        overflow: hidden;
+      }
+      .swatch::-webkit-color-swatch-wrapper { padding: 0; }
+      .swatch::-webkit-color-swatch { border: 0; border-radius: 11px; }
+      .swatch::-moz-color-swatch { border: 0; border-radius: 11px; }
+      .panel-head .role {
+        font-size: 16px; font-weight: 700; line-height: 1.3;
+      }
+      .panel-head .role-sub {
+        font-size: 12px; color: var(--ink-2);
+      }
+      .hex-input {
+        margin-left: auto;
+        width: 118px;
+        font-family: var(--mono);
+        font-size: 15px;
+        text-align: center;
+        padding: 8px 6px;
+        border: 1.5px solid var(--line);
+        border-radius: 9px;
+        background: var(--bg);
+        color: var(--ink);
+        text-transform: uppercase;
+      }
+      .hex-input:focus { outline: none; border-color: var(--accent); }
+      .hex-input.invalid { border-color: var(--danger); color: var(--danger); }
+
+      .tabs {
+        display: flex;
+        background: var(--surface-2);
+        border-radius: 9px;
+        padding: 3px;
+        margin-bottom: 14px;
+      }
+      .tabs button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        color: var(--ink-2);
+        font-family: var(--sans);
+        font-size: 13.5px;
+        font-weight: 700;
+        padding: 6px 0;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      .tabs button.on {
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: 0 1px 3px rgba(0,0,0,.14);
+      }
+
+      /* HSL sliders */
+      .slider-row { margin-bottom: 12px; }
+      .slider-row:last-child { margin-bottom: 2px; }
+      .slider-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 13px;
+        margin-bottom: 5px;
+      }
+      .slider-label .name { font-weight: 600; color: var(--ink-2); }
+      .slider-label .val {
+        display: inline-flex; align-items: center; gap: 2px;
+        font-family: var(--mono); font-size: 13.5px;
+      }
+      .slider-label input[type="number"] {
+        width: 52px;
+        font-family: var(--mono);
+        font-size: 13.5px;
+        text-align: right;
+        padding: 2px 4px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--ink);
+        -moz-appearance: textfield;
+        appearance: textfield;
+      }
+      .slider-label input[type="number"]::-webkit-inner-spin-button,
+      .slider-label input[type="number"]::-webkit-outer-spin-button {
+        -webkit-appearance: none; margin: 0;
+      }
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 26px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        margin: 0;
+        cursor: pointer;
+        background-color: var(--surface-2);
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid rgba(0,0,0,.35);
+        box-shadow: 0 1px 4px rgba(0,0,0,.3);
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 20px; height: 20px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid rgba(0,0,0,.35);
+        box-shadow: 0 1px 4px rgba(0,0,0,.3);
+      }
+
+      /* TXT rows */
+      .txt-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 0;
+        border-bottom: 1px dashed var(--line);
+      }
+      .txt-row:last-child { border-bottom: 0; }
+      .txt-row .fmt {
+        width: 38px; flex: none;
+        font-size: 12px; font-weight: 700;
+        color: var(--ink-2);
+        letter-spacing: .03em;
+      }
+      .txt-row .code {
+        flex: 1;
+        font-family: var(--mono);
+        font-size: 13.5px;
+        word-break: break-all;
+        cursor: pointer;
+      }
+      .copy-btn {
+        flex: none;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 7px;
+        cursor: pointer;
+        min-width: 64px;
+      }
+      .copy-btn:active { background: var(--surface-2); }
+      .copy-btn.done { border-color: var(--accent); color: var(--accent); }
+      .txt-note {
+        font-size: 12px; color: var(--ink-2); margin: 8px 0 0;
+      }
+
+      /* ---------- snippet ---------- */
+      .snippet {
+        margin-top: 18px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .snippet-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; margin-bottom: 10px;
+      }
+      .snippet-head h2 {
+        font-size: 13px; font-weight: 700;
+        letter-spacing: .04em; color: var(--ink-2); margin: 0;
+      }
+      .snippet pre {
+        margin: 0;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 12px 14px;
+        font-family: var(--mono);
+        font-size: 13.5px;
+        line-height: 1.7;
+        overflow-x: auto;
+        white-space: pre;
+      }
+      .toast {
+        position: fixed;
+        left: 50%; bottom: 22px;
+        transform: translateX(-50%) translateY(8px);
+        background: var(--ink);
+        color: var(--bg);
+        font-size: 13.5px; font-weight: 600;
+        padding: 9px 18px;
+        border-radius: 999px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .18s ease, transform .18s ease;
+        z-index: 10;
+      }
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      @media (prefers-reduced-motion: reduce) {
+        .preview, .toast { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- Preview -->
+      <div class="preview-head">
+        <h2>プレビュー</h2>
+        <div class="contrast" id="contrast" aria-live="polite"></div>
+      </div>
+      <section class="preview" id="preview" aria-label="プレビュー">
+        <p class="pv-title">見出しのサンプルテキスト</p>
+        <p>これは本文のサンプルです。背景色と文字色の組み合わせで、文章がどのくらい読みやすく見えるかをその場で確かめられます。漢字とひらがな、カタカナ、英数字 ABC 123 を混ぜてあります。</p>
+        <p>二段落目です。行の長さや文字の太さで印象は変わるので、<strong>太字の部分</strong>や少し長めの文章でも確認してみてください。</p>
+        <div class="pv-row">
+          <span class="pv-fill" id="pvFill">塗りの見本</span>
+          <span class="pv-chip">枠線の見本</span>
+        </div>
+        <p class="pv-small" style="margin-top:14px;">小さい文字のサンプル（注釈や補足テキスト想定）</p>
+      </section>
+
+      <div class="swap-row">
+        <button class="swap-btn" id="swapBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13"/><path d="m4 14 3 3 3-3"/><path d="M17 20V7"/><path d="m14 10 3-3 3 3"/></svg>
+          背景と文字を入れ替え
+        </button>
+      </div>
+
+      <!-- Panels are built by JS -->
+      <div class="panels" id="panels"></div>
+
+      <!-- CSS snippet -->
+      <section class="snippet">
+        <div class="snippet-head">
+          <h2>CSSスニペット用</h2>
+          <button class="copy-btn" id="snippetCopy" type="button">コピー</button>
+        </div>
+        <pre id="snippetCode"></pre>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* ---------- color math ---------- */
+        function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+
+        function hslToRgb(h, s, l) {
+          h = ((h % 360) + 360) % 360;
+          s = clamp(s, 0, 100) / 100;
+          l = clamp(l, 0, 100) / 100;
+          var c = (1 - Math.abs(2 * l - 1)) * s;
+          var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+          var m = l - c / 2;
+          var r, g, b;
+          if (h < 60) { r = c; g = x; b = 0; }
+          else if (h < 120) { r = x; g = c; b = 0; }
+          else if (h < 180) { r = 0; g = c; b = x; }
+          else if (h < 240) { r = 0; g = x; b = c; }
+          else if (h < 300) { r = x; g = 0; b = c; }
+          else { r = c; g = 0; b = x; }
+          return {
+            r: Math.round((r + m) * 255),
+            g: Math.round((g + m) * 255),
+            b: Math.round((b + m) * 255)
+          };
+        }
+
+        function rgbToHsl(r, g, b) {
+          r /= 255; g /= 255; b /= 255;
+          var max = Math.max(r, g, b), min = Math.min(r, g, b);
+          var l = (max + min) / 2;
+          var h = 0, s = 0;
+          if (max !== min) {
+            var d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max === r) h = ((g - b) / d + (g < b ? 6 : 0));
+            else if (max === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h *= 60;
+          }
+          return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
+        }
+
+        function rgbToHex(r, g, b) {
+          function p(v) { return v.toString(16).padStart(2, "0"); }
+          return ("#" + p(r) + p(g) + p(b)).toUpperCase();
+        }
+
+        /* Parse #RGB / #RRGGBB / rgb(...) / hsl(...) → {h,s,l} or null */
+        function parseColorText(str) {
+          if (!str) return null;
+          str = str.trim();
+          var m;
+          m = str.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+          if (m) {
+            var hex = m[1];
+            if (hex.length === 3) hex = hex.split("").map(function (c) { return c + c; }).join("");
+            return rgbToHsl(
+              parseInt(hex.slice(0, 2), 16),
+              parseInt(hex.slice(2, 4), 16),
+              parseInt(hex.slice(4, 6), 16)
+            );
+          }
+          m = str.match(/^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/i);
+          if (m) {
+            return rgbToHsl(clamp(+m[1], 0, 255), clamp(+m[2], 0, 255), clamp(+m[3], 0, 255));
+          }
+          m = str.match(/^hsla?\(\s*(\d{1,3})(?:deg)?[\s,]+(\d{1,3})%[\s,]+(\d{1,3})%/i);
+          if (m) {
+            return { h: clamp(+m[1], 0, 360), s: clamp(+m[2], 0, 100), l: clamp(+m[3], 0, 100) };
+          }
+          return null;
+        }
+
+        function luminance(r, g, b) {
+          function f(v) {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          }
+          return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        }
+
+        /* ---------- state ---------- */
+        var state = {
+          bg:   { h: 40,  s: 33, l: 95 },
+          text: { h: 30,  s: 10, l: 16 }
+        };
+
+        function formats(c) {
+          var rgb = hslToRgb(c.h, c.s, c.l);
+          return {
+            rgb: rgb,
+            hex: rgbToHex(rgb.r, rgb.g, rgb.b),
+            rgbStr: "rgb(" + rgb.r + ", " + rgb.g + ", " + rgb.b + ")",
+            hslStr: "hsl(" + c.h + ", " + c.s + "%, " + c.l + "%)"
+          };
+        }
+
+        /* ---------- toast / copy ---------- */
+        var toast = document.getElementById("toast");
+        var toastTimer = null;
+        function showToast(msg) {
+          toast.textContent = msg;
+          toast.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () { toast.classList.remove("show"); }, 1600);
+        }
+
+        function copyText(text, btn) {
+          function done() {
+            showToast("コピーしたよ");
+            if (btn) {
+              var old = btn.textContent;
+              btn.textContent = "コピー済み";
+              btn.classList.add("done");
+              setTimeout(function () {
+                btn.textContent = old;
+                btn.classList.remove("done");
+              }, 1600);
+            }
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+          } else { fallback(); }
+          function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); done(); }
+            catch (e) { showToast("コピーできなかった…"); }
+            document.body.removeChild(ta);
+          }
+        }
+
+        /* ---------- panel construction ---------- */
+        var SLIDERS = [
+          { key: "h", name: "色相 H", min: 0, max: 360, unit: "" },
+          { key: "s", name: "彩度 S", min: 0, max: 100, unit: "%" },
+          { key: "l", name: "明度 L", min: 0, max: 100, unit: "%" }
+        ];
+
+        var panelsRoot = document.getElementById("panels");
+        var panels = {};
+
+        function buildPanel(roleKey, roleName, roleSub) {
+          var panel = document.createElement("section");
+          panel.className = "panel";
+          panel.setAttribute("aria-label", roleName);
+
+          var head = document.createElement("div");
+          head.className = "panel-head";
+          head.innerHTML =
+            '<div><div class="role">' + roleName + '</div>' +
+            '<div class="role-sub">' + roleSub + '</div></div>';
+          var picker = document.createElement("input");
+          picker.type = "color";
+          picker.className = "swatch";
+          picker.title = "タップでカラーピッカー";
+          picker.setAttribute("aria-label", roleName + "をピッカーで選ぶ");
+          head.insertBefore(picker, head.firstChild);
+          var hexInput = document.createElement("input");
+          hexInput.className = "hex-input";
+          hexInput.type = "text";
+          hexInput.spellcheck = false;
+          hexInput.autocomplete = "off";
+          hexInput.setAttribute("aria-label", roleName + "のカラーコード入力");
+          head.appendChild(hexInput);
+          panel.appendChild(head);
+
+          var tabs = document.createElement("div");
+          tabs.className = "tabs";
+          tabs.setAttribute("role", "tablist");
+          var tabHsl = document.createElement("button");
+          tabHsl.type = "button"; tabHsl.textContent = "HSL"; tabHsl.className = "on";
+          var tabTxt = document.createElement("button");
+          tabTxt.type = "button"; tabTxt.textContent = "TXT";
+          tabs.appendChild(tabHsl); tabs.appendChild(tabTxt);
+          panel.appendChild(tabs);
+
+          /* HSL pane */
+          var hslPane = document.createElement("div");
+          var sliderRefs = {};
+          SLIDERS.forEach(function (def) {
+            var row = document.createElement("div");
+            row.className = "slider-row";
+            var label = document.createElement("div");
+            label.className = "slider-label";
+            label.innerHTML = '<span class="name">' + def.name + '</span>';
+            var valWrap = document.createElement("span");
+            valWrap.className = "val";
+            var num = document.createElement("input");
+            num.type = "number";
+            num.min = def.min; num.max = def.max; num.step = 1;
+            num.setAttribute("aria-label", roleName + "の" + def.name);
+            var unit = document.createElement("span");
+            unit.textContent = def.unit;
+            valWrap.appendChild(num); valWrap.appendChild(unit);
+            label.appendChild(valWrap);
+            var range = document.createElement("input");
+            range.type = "range";
+            range.min = def.min; range.max = def.max; range.step = 1;
+            range.setAttribute("aria-label", roleName + "の" + def.name + "スライダー");
+            row.appendChild(label); row.appendChild(range);
+            hslPane.appendChild(row);
+            sliderRefs[def.key] = { range: range, num: num, def: def };
+
+            range.addEventListener("input", function () {
+              state[roleKey][def.key] = clamp(parseInt(range.value, 10) || 0, def.min, def.max);
+              render();
+            });
+            num.addEventListener("change", function () {
+              var v = parseInt(num.value, 10);
+              if (isNaN(v)) { render(); return; }
+              state[roleKey][def.key] = clamp(v, def.min, def.max);
+              render();
+            });
+          });
+          panel.appendChild(hslPane);
+
+          /* TXT pane */
+          var txtPane = document.createElement("div");
+          txtPane.style.display = "none";
+          var txtRefs = {};
+          [["HEX", "hex"], ["RGB", "rgbStr"], ["HSL", "hslStr"]].forEach(function (pair) {
+            var row = document.createElement("div");
+            row.className = "txt-row";
+            var fmt = document.createElement("span");
+            fmt.className = "fmt"; fmt.textContent = pair[0];
+            var code = document.createElement("span");
+            code.className = "code";
+            code.title = "タップでコピー";
+            var btn = document.createElement("button");
+            btn.type = "button"; btn.className = "copy-btn"; btn.textContent = "コピー";
+            row.appendChild(fmt); row.appendChild(code); row.appendChild(btn);
+            txtPane.appendChild(row);
+            txtRefs[pair[1]] = code;
+            function doCopy() { copyText(code.textContent, btn); }
+            btn.addEventListener("click", doCopy);
+            code.addEventListener("click", function () { copyText(code.textContent, null); });
+          });
+          var note = document.createElement("p");
+          note.className = "txt-note";
+          note.textContent = "上の入力欄に貼り付けても反映できるよ（HEX / RGB / HSL 形式）";
+          txtPane.appendChild(note);
+          panel.appendChild(txtPane);
+
+          tabHsl.addEventListener("click", function () {
+            tabHsl.classList.add("on"); tabTxt.classList.remove("on");
+            hslPane.style.display = ""; txtPane.style.display = "none";
+          });
+          tabTxt.addEventListener("click", function () {
+            tabTxt.classList.add("on"); tabHsl.classList.remove("on");
+            hslPane.style.display = "none"; txtPane.style.display = "";
+          });
+
+          /* hex / text input */
+          function commitInput() {
+            var parsed = parseColorText(hexInput.value);
+            if (parsed) {
+              state[roleKey] = parsed;
+              hexInput.classList.remove("invalid");
+              render();
+            } else if (hexInput.value.trim() !== "") {
+              hexInput.classList.add("invalid");
+            }
+          }
+          hexInput.addEventListener("change", commitInput);
+          hexInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") { commitInput(); hexInput.blur(); }
+          });
+          hexInput.addEventListener("input", function () {
+            /* apply live once a full hex is typed */
+            if (/^#?[0-9a-fA-F]{6}$/.test(hexInput.value.trim())) commitInput();
+          });
+
+          /* native color picker via swatch */
+          picker.addEventListener("input", function () {
+            var parsed = parseColorText(picker.value);
+            if (parsed) { state[roleKey] = parsed; render(); }
+          });
+
+          panelsRoot.appendChild(panel);
+          panels[roleKey] = {
+            picker: picker,
+            hexInput: hexInput,
+            sliders: sliderRefs,
+            txt: txtRefs
+          };
+        }
+
+        buildPanel("bg", "背景色", "プレビューの地の色");
+        buildPanel("text", "文字色", "プレビューの文字の色");
+
+        /* ---------- render ---------- */
+        var preview = document.getElementById("preview");
+        var pvFill = document.getElementById("pvFill");
+        var contrastEl = document.getElementById("contrast");
+        var snippetCode = document.getElementById("snippetCode");
+
+        function sliderTrack(key, c) {
+          if (key === "h") {
+            return "linear-gradient(to right, hsl(0,100%,50%), hsl(60,100%,50%), hsl(120,100%,50%), hsl(180,100%,50%), hsl(240,100%,50%), hsl(300,100%,50%), hsl(360,100%,50%))";
+          }
+          if (key === "s") {
+            return "linear-gradient(to right, hsl(" + c.h + ",0%," + c.l + "%), hsl(" + c.h + ",100%," + c.l + "%))";
+          }
+          return "linear-gradient(to right, hsl(" + c.h + "," + c.s + "%,0%), hsl(" + c.h + "," + c.s + "%,50%), hsl(" + c.h + "," + c.s + "%,100%))";
+        }
+
+        function render() {
+          ["bg", "text"].forEach(function (roleKey) {
+            var c = state[roleKey];
+            var f = formats(c);
+            var p = panels[roleKey];
+            if (document.activeElement !== p.picker) p.picker.value = f.hex.toLowerCase();
+            if (document.activeElement !== p.hexInput) p.hexInput.value = f.hex;
+            p.hexInput.classList.remove("invalid");
+            SLIDERS.forEach(function (def) {
+              var ref = p.sliders[def.key];
+              ref.range.value = c[def.key];
+              ref.range.style.background = sliderTrack(def.key, c);
+              if (document.activeElement !== ref.num) ref.num.value = c[def.key];
+            });
+            p.txt.hex.textContent = f.hex;
+            p.txt.rgbStr.textContent = f.rgbStr;
+            p.txt.hslStr.textContent = f.hslStr;
+          });
+
+          var bgF = formats(state.bg), txF = formats(state.text);
+          preview.style.backgroundColor = bgF.hex;
+          preview.style.color = txF.hex;
+          pvFill.style.backgroundColor = txF.hex;
+          pvFill.style.color = bgF.hex;
+
+          var l1 = luminance(bgF.rgb.r, bgF.rgb.g, bgF.rgb.b);
+          var l2 = luminance(txF.rgb.r, txF.rgb.g, txF.rgb.b);
+          var ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          var aa = ratio >= 4.5, aaa = ratio >= 7;
+          contrastEl.innerHTML =
+            "コントラスト比 <strong>" + ratio.toFixed(2) + " : 1</strong>" +
+            '<span class="badge ' + (aa ? "ok" : "ng") + '">AA ' + (aa ? "適合" : "不足") + "</span>" +
+            '<span class="badge ' + (aaa ? "ok" : "ng") + '">AAA ' + (aaa ? "適合" : "不足") + "</span>";
+
+          snippetCode.textContent =
+            "background-color: " + bgF.hex + ";\n" +
+            "color: " + txF.hex + ";";
+        }
+
+        /* ---------- swap & snippet copy ---------- */
+        document.getElementById("swapBtn").addEventListener("click", function () {
+          var tmp = state.bg;
+          state.bg = state.text;
+          state.text = tmp;
+          render();
+          showToast("入れ替えたよ");
+        });
+        document.getElementById("snippetCopy").addEventListener("click", function () {
+          copyText(snippetCode.textContent, this);
+        });
+
+        render();
+      })();
+    </script>
+  </body>
+</html>
