@@ -203,7 +203,7 @@
         $("upBtn").disabled = true;
         const hits = allEntries
           .filter((e) => e[".tag"] === "file" && (e.name.toLowerCase().includes(q) || e.path_display.toLowerCase().includes(q)))
-          .sort((a, b) => a.path_display.localeCompare(b.path_display, "ja"));
+          .sort((a, b) => (b.server_modified || "").localeCompare(a.server_modified || ""));
 
         if (!hits.length) {
           container.innerHTML = `<div class="meta">該当する .md がないよ</div>`;
@@ -238,7 +238,7 @@
 
       const files = allEntries
         .filter((e) => e[".tag"] === "file" && norm(parentOf(e.path_display) || "") === curNorm)
-        .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+        .sort((a, b) => (b.server_modified || "").localeCompare(a.server_modified || ""));
 
       folders.forEach((f) => container.appendChild(createFolderButton(f)));
       files.forEach((file) => container.appendChild(createFileButton(file)));
@@ -262,7 +262,10 @@
     function createFileButton(file) {
       const btn = document.createElement("button");
       btn.className = "entry-btn" + (activeFilePath === file.path_lower ? " active" : "");
-      btn.innerHTML = `<span>📄 ${file.name}</span><span class="meta">${file.path_display}</span>`;
+      const modified = file.server_modified
+        ? new Date(file.server_modified).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+        : "";
+      btn.innerHTML = `<span>📄 ${file.name}</span><span class="meta">${file.path_display}${modified ? ` ・ ${modified}` : ""}</span>`;
       btn.onclick = () => openFile(file).catch((e) => setStatus(`読込エラー: ${e.message}`));
       return btn;
     }
@@ -308,6 +311,10 @@
       const safeName = name.split("/").pop();
       const targetPath = `${TARGET_FOLDER.replace(/\/+$/, "")}/${safeName}`;
 
+      const saveBtn = $("saveNewBtn");
+      saveBtn.disabled = true;
+      const saveBtnLabel = saveBtn.textContent;
+      saveBtn.textContent = "保存中...";
       setStatus(`「一時的」へ新規保存中...`);
       const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
         method: "POST",
@@ -325,13 +332,21 @@
       });
 
       const data = await res.json();
+      saveBtn.disabled = false;
+      saveBtn.textContent = saveBtnLabel;
       if (!res.ok) throw new Error(data.error_summary || `保存失敗 (${res.status})`);
       setStatus(`新規保存完了: ${data.path_display}`);
+      alert(`保存しました\n${data.path_display}`);
     }
 
     $("loginBtn").onclick = () => startLogin().catch((e) => setStatus(e.message));
     $("reloadBtn").onclick = () => loadAllFiles().catch((e) => setStatus(e.message));
-    $("saveNewBtn").onclick = () => saveAsNewToTemp().catch((e) => setStatus(`保存エラー: ${e.message}`));
+    $("saveNewBtn").onclick = () => saveAsNewToTemp().catch((e) => {
+      $("saveNewBtn").disabled = false;
+      $("saveNewBtn").textContent = "「一時的」に新規保存";
+      setStatus(`保存エラー: ${e.message}`);
+      alert(`保存できませんでした\n${e.message}`);
+    });
     $("searchInput").oninput = () => renderExplorer();
     $("upBtn").onclick = () => {
       if (!currentFolder) return;

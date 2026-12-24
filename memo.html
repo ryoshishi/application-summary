@@ -190,6 +190,11 @@
         ? { ".tag": "update", update: currentRev }
         : { ".tag": "overwrite" };
 
+      const saveBtn = $("saveBtn");
+      saveBtn.disabled = true;
+      const saveBtnLabel = saveBtn.textContent;
+      saveBtn.textContent = "保存中...";
+      setStatus("保存中...");
       const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
         method: "POST",
         headers: {
@@ -205,17 +210,25 @@
         body: new TextEncoder().encode($("editor").value),
       });
       const data = await res.json();
+      saveBtn.disabled = false;
+      saveBtn.textContent = saveBtnLabel;
       if (!res.ok) throw new Error(data.error_summary || `保存失敗 (${res.status})`);
 
       activePath = data.path_lower;
       currentRev = data.rev;
       await loadMemos();
       setStatus(`上書き保存完了: ${data.path_display}`);
+      alert(`保存しました\n${data.path_display}`);
     }
 
     $("loginBtn").onclick = () => startLogin().catch((e) => setStatus(e.message));
     $("reloadBtn").onclick = () => loadMemos().catch((e) => setStatus(e.message));
-    $("saveBtn").onclick = () => saveOverwrite().catch((e) => setStatus(e.message));
+    $("saveBtn").onclick = () => saveOverwrite().catch((e) => {
+      $("saveBtn").disabled = false;
+      $("saveBtn").textContent = "上書き保存";
+      setStatus(`保存エラー: ${e.message}`);
+      alert(`保存できませんでした\n${e.message}`);
+    });
     $("newDraftBtn").onclick = () => {
       activePath = null;
       currentRev = null;
