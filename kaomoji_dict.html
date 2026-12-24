@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark light" />
+<link rel="icon" href="data:," />
+<title>顔文字辞書</title>
+<style>
+  :root{
+    --bg:#191411;
+    --surface:#261f1a;
+    --surface-2:#312822;
+    --ink:#f5efe9;
+    --ink-2:#b7a99d;
+    --ink-3:#87786c;
+    --line:#42372f;
+    --accent:#e87338;
+    --accent-ink:#1c110b;
+    --accent-soft:rgba(232,115,56,.18);
+    --danger:#e06c5b;
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f4f1ed;
+      --surface:#ffffff;
+      --surface-2:#ebe6df;
+      --ink:#241e1a;
+      --ink-2:#665c53;
+      --ink-3:#8f847a;
+      --line:#d8d0c7;
+      --accent:#d65b20;
+      --accent-ink:#ffffff;
+      --accent-soft:rgba(214,91,32,.14);
+      --danger:#b83b2b;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
+    line-height:1.5;
+  }
+  .wrap{max-width:680px;margin:0 auto;padding:16px 14px 64px}
+  button,input{font:inherit}
+  button{cursor:pointer}
+
+  .top-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+  .search{
+    flex:1;min-width:0;
+    background:var(--surface);color:var(--ink);
+    border:1px solid var(--line);border-radius:12px;
+    padding:11px 14px;font-size:15px;
+  }
+  .search:focus{outline:none;border-color:var(--accent)}
+  .btn{
+    border:1px solid var(--line);background:var(--surface);color:var(--ink);
+    border-radius:12px;padding:11px 15px;font-weight:700;font-size:14px;white-space:nowrap;
+  }
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn.danger{border-color:var(--danger);color:var(--danger);background:transparent}
+  .btn.sm{padding:7px 12px;font-size:13px;border-radius:10px}
+
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px;margin:10px 0;
+  }
+  .card-title{font-size:13px;font-weight:700;color:var(--ink-2);margin:0 0 8px}
+  .row{display:flex;gap:8px;align-items:center}
+  .field{
+    flex:1;min-width:0;background:var(--bg);color:var(--ink);
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;
+  }
+  .field:focus{outline:none;border-color:var(--accent)}
+
+  .meta{font-size:12.5px;color:var(--ink-2);margin:12px 2px 8px}
+  .cats{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+  .cat-btn{
+    border:1px solid var(--line);background:var(--surface);color:var(--ink);
+    border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:600;
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .cat-btn .cnt{font-size:12px;opacity:.7}
+  .cat-btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+  .list{display:grid;gap:8px}
+  .item{
+    background:var(--surface);border:1px solid var(--line);border-radius:12px;
+    padding:12px 14px;display:flex;align-items:center;gap:10px;
+  }
+  .item .kao{flex:1;min-width:0;font-size:17px;word-break:break-all;cursor:pointer}
+  .item .cat-tag{font-size:11.5px;color:var(--ink-3);display:block;margin-top:2px}
+
+  .backup-box{margin-top:26px;padding-top:16px;border-top:1px dashed var(--line)}
+  .backup-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .backup-note{font-size:12px;color:var(--ink-3);margin:8px 0 0}
+
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);
+    background:var(--ink);color:var(--bg);font-weight:700;font-size:13.5px;
+    padding:9px 18px;border-radius:999px;opacity:0;pointer-events:none;
+    transition:opacity .18s ease,transform .18s ease;z-index:30;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <input class="search" id="searchInput" type="search" placeholder="顔文字をさがす" autocomplete="off" />
+    <button class="btn primary" id="editToggle" type="button">編集</button>
+  </div>
+
+  <!-- 編集時：上部の顔文字追加 -->
+  <section class="card hidden" id="addItemCard">
+    <p class="card-title" id="addItemTitle">顔文字を追加</p>
+    <div class="row">
+      <input class="field" id="newKaoInput" type="text" placeholder="新しい顔文字を入力" />
+      <button class="btn primary" id="addKaoBtn" type="button">追加</button>
+    </div>
+  </section>
+
+  <div class="meta" id="summaryMeta"></div>
+  <div class="cats" id="catBar"></div>
+  <div class="list" id="kaoList"></div>
+
+  <!-- 編集時：下部のカテゴリ追加・削除 -->
+  <section class="card hidden" id="catEditCard">
+    <p class="card-title">カテゴリを追加</p>
+    <div class="row" style="margin-bottom:14px;">
+      <input class="field" id="newCatInput" type="text" placeholder="新しいカテゴリ名" />
+      <button class="btn primary" id="addCatBtn" type="button">追加</button>
+    </div>
+    <button class="btn danger" id="delCatBtn" type="button" style="width:100%;"></button>
+  </section>
+
+  <!-- バックアップ（JSON書き出し／読み込み／初期値リセット） -->
+  <section class="backup-box">
+    <div class="backup-actions">
+      <button class="btn sm" id="exportBtn" type="button">JSON書き出し</button>
+      <button class="btn sm" id="importBtn" type="button">JSON読み込み</button>
+      <button class="btn sm danger" id="resetBtn" type="button">初期値に戻す</button>
+      <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
+    </div>
+    <p class="backup-note">追加・削除はこのスマホのブラウザ（localStorage）に自動保存されるよ。機種変や履歴消去の前にJSON書き出しでバックアップしとくと安心。</p>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+  var STORAGE_KEY = "kaomoji_dict_v1";
+
+  var DEFAULT_DATA = [
+    { name: "嬉しい・楽しい", items: ["ゎ‹ゎ‹(*´ㅂ｀*)ゎ‹ゎ‹", "(๑˃̵ᴗ˂̵)"] },
+    { name: "悲しい・泣く", items: ["( ´ •ω• ` )"] },
+    { name: "怒る", items: ["(＃ﾟДﾟ)"] },
+    { name: "驚く", items: ["Σ(ﾟДﾟ)"] },
+    { name: "照れる", items: ["(´,,•ω•,,｀)"] },
+    { name: "挨拶・お礼", items: ["(｀・ω・´)ゞ"] },
+    { name: "眠い・疲れた", items: ["(´-ω-｀)"] },
+    { name: "ハート・好き", items: ["ヾ(♡´∀`♡)ﾉ"] },
+    { name: "まったり", items: ["(˘ω˘)"] },
+    { name: "にやり", items: ["(≖ᴗ≖ )ﾆﾔﾘ"] },
+    { name: "ドキドキ", items: ["(˶°口°˶)ﮩ٨ـ♡ﮩ٨ـ"] },
+    { name: "焦り", items: ["Σ(・∀・；)"] }
+  ];
+
+  function loadData(){
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return clone(DEFAULT_DATA);
+      var parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    } catch(e){}
+    return clone(DEFAULT_DATA);
+  }
+  function clone(v){ return JSON.parse(JSON.stringify(v)); }
+  function saveData(){
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(categories)); } catch(e){}
+  }
+
+  var categories = loadData();
+  var activeCat = 0;
+  var editMode = false;
+  var query = "";
+
+  var $ = function(id){ return document.getElementById(id); };
+  var toastTimer = null;
+  function showToast(msg){
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 1500);
+  }
+
+  function copyKao(text){
+    var done = function(){ showToast("コピーしたよ"); };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch(e){ showToast("コピーできなかった…"); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  function render(){
+    if (activeCat >= categories.length) activeCat = Math.max(0, categories.length - 1);
+    var totalItems = categories.reduce(function(sum, c){ return sum + c.items.length; }, 0);
+    $("summaryMeta").textContent = "全" + categories.length + "カテゴリ・" + totalItems + "件 タップでコピーできるよ";
+
+    var catBar = $("catBar");
+    catBar.innerHTML = "";
+    categories.forEach(function(c, idx){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "cat-btn" + (idx === activeCat && !query ? " on" : "");
+      b.innerHTML = '<span>' + escapeHtml(c.name) + '</span><span class="cnt">' + c.items.length + '</span>';
+      b.addEventListener("click", function(){
+        activeCat = idx;
+        $("searchInput").value = "";
+        query = "";
+        render();
+      });
+      catBar.appendChild(b);
+    });
+
+    $("editToggle").textContent = editMode ? "完了" : "編集";
+    $("addItemCard").classList.toggle("hidden", !editMode || !categories.length);
+    $("catEditCard").classList.toggle("hidden", !editMode || !categories.length);
+
+    if (categories[activeCat]){
+      var curName = categories[activeCat].name;
+      var curCount = categories[activeCat].items.length;
+      $("addItemTitle").textContent = "「" + curName + "」に顔文字を追加";
+      $("delCatBtn").textContent = "「" + curName + "」カテゴリを削除（中身" + curCount + "件も消える）";
+    }
+
+    var listEl = $("kaoList");
+    listEl.innerHTML = "";
+    var rows = [];
+    if (query){
+      var q = query.toLowerCase();
+      categories.forEach(function(c, ci){
+        c.items.forEach(function(kao, ii){
+          if (kao.toLowerCase().indexOf(q) !== -1 || c.name.toLowerCase().indexOf(q) !== -1){
+            rows.push({ ci: ci, ii: ii, kao: kao, catName: c.name });
+          }
+        });
+      });
+    } else if (categories[activeCat]){
+      categories[activeCat].items.forEach(function(kao, ii){
+        rows.push({ ci: activeCat, ii: ii, kao: kao, catName: categories[activeCat].name });
+      });
+    }
+
+    if (!rows.length){
+      var empty = document.createElement("div");
+      empty.className = "card";
+      empty.style.color = "var(--ink-3)";
+      empty.textContent = "顔文字がまだないよ。";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    rows.forEach(function(r){
+      var row = document.createElement("div");
+      row.className = "item";
+      var kao = document.createElement("div");
+      kao.className = "kao";
+      kao.textContent = r.kao;
+      kao.addEventListener("click", function(){ copyKao(r.kao); });
+      row.appendChild(kao);
+
+      if (query){
+        var tag = document.createElement("span");
+        tag.className = "cat-tag";
+        tag.textContent = r.catName;
+        kao.appendChild(tag);
+      }
+
+      if (editMode){
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn sm danger";
+        del.textContent = "削除";
+        del.addEventListener("click", function(){
+          categories[r.ci].items.splice(r.ii, 1);
+          saveData();
+          render();
+          showToast("削除したよ");
+        });
+        row.appendChild(del);
+      } else {
+        var cp = document.createElement("button");
+        cp.type = "button";
+        cp.className = "btn sm primary";
+        cp.textContent = "コピー";
+        cp.addEventListener("click", function(){ copyKao(r.kao); });
+        row.appendChild(cp);
+      }
+      listEl.appendChild(row);
+    });
+  }
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, function(m){
+      return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m];
+    });
+  }
+
+  $("searchInput").addEventListener("input", function(e){
+    query = e.target.value.trim();
+    render();
+  });
+  $("editToggle").addEventListener("click", function(){
+    editMode = !editMode;
+    render();
+  });
+  $("addKaoBtn").addEventListener("click", function(){
+    var inp = $("newKaoInput");
+    var val = inp.value.trim();
+    if (!val || !categories[activeCat]) return;
+    categories[activeCat].items.push(val);
+    inp.value = "";
+    saveData();
+    render();
+    showToast("追加したよ");
+  });
+  $("addCatBtn").addEventListener("click", function(){
+    var inp = $("newCatInput");
+    var val = inp.value.trim();
+    if (!val) return;
+    categories.push({ name: val, items: [] });
+    activeCat = categories.length - 1;
+    inp.value = "";
+    saveData();
+    render();
+    showToast("カテゴリを追加したよ");
+  });
+  $("delCatBtn").addEventListener("click", function(){
+    if (!categories[activeCat]) return;
+    var name = categories[activeCat].name;
+    if (!confirm("「" + name + "」を削除する？（中身も消えるよ）")) return;
+    categories.splice(activeCat, 1);
+    saveData();
+    render();
+    showToast("削除したよ");
+  });
+
+  $("exportBtn").addEventListener("click", function(){
+    var blob = new Blob([JSON.stringify(categories, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "kaomoji_dict_backup.json";
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    showToast("書き出したよ");
+  });
+  $("importBtn").addEventListener("click", function(){ $("importFile").click(); });
+  $("importFile").addEventListener("change", function(e){
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try {
+        var parsed = JSON.parse(reader.result);
+        if (!Array.isArray(parsed)) throw new Error();
+        categories = parsed;
+        activeCat = 0;
+        saveData();
+        render();
+        showToast("読み込んだよ");
+      } catch(err){ showToast("JSONの形式が違ったみたい…"); }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+  $("resetBtn").addEventListener("click", function(){
+    if (!confirm("追加・削除を消して初期値に戻す？")) return;
+    categories = clone(DEFAULT_DATA);
+    activeCat = 0;
+    saveData();
+    render();
+    showToast("初期値に戻したよ");
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
