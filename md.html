@@ -37,6 +37,7 @@
   <header>
     <button id="loginBtn">Dropbox連携</button>
     <button id="reloadBtn" class="secondary" disabled>一覧更新</button>
+    <a href="./index.html" style="color:#93c5fd;font-size:13px;text-decoration:none;">← 入口へ</a>
     <span id="status">未接続</span>
   </header>
 
@@ -63,7 +64,7 @@
   <script>
     // ===== ここを自分の環境に合わせて書き換え =====
     const APP_KEY = "r4tned9k7cz5o1x";
-    const REDIRECT_URI = "https://ryoshishi.github.io/md-editor/";
+    const REDIRECT_URI = "https://ryoshishi.github.io/md-editor/md.html";
     const SOURCE_FOLDERS = ["/創作", "/日常"];
     const TARGET_FOLDER = "/一時的";
     // ===========================================
@@ -71,7 +72,7 @@
     const STORAGE_KEY = "dbx_pkce_state_v1";
     let accessToken = null;
     let allEntries = [];
-    let currentFolder = null; // null = ルート（創作/日常の選択画面）
+    let currentFolder = null;
     let activeFilePath = null;
 
     const $ = (id) => document.getElementById(id);
@@ -82,6 +83,12 @@
       const idx = p.lastIndexOf("/");
       return idx <= 0 ? null : p.slice(0, idx);
     };
+
+    function toAsciiJsonHeader(obj) {
+      return JSON.stringify(obj).replace(/[\u007f-\uffff]/g, (ch) =>
+        "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0")
+      );
+    }
 
     function base64UrlEncode(buf) {
       return btoa(String.fromCharCode(...new Uint8Array(buf)))
@@ -159,92 +166,8 @@
 
       entries.push(...data.entries);
       while (data.has_more) {
-        res = await fetch("https://api.dropboxapi.com/2/files/list_folder/continue", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ cursor: data.cursor }),
-        });
-        data = await res.json();
-        if (!res.ok) throw new Error(data.error_summary || "一覧継続取得失敗");
-        entries.push(...data.entries);
-      }
-
-      const rootEntry = {
-        ".tag": "folder",
-        name: folderPath.split("/").filter(Boolean).pop() || folderPath,
-        path_display: folderPath,
-        path_lower: norm(folderPath),
-        isRootSource: true,
-      };
-
-      const filtered = entries.filter(
-        (e) => e[".tag"] === "folder" || (e[".tag"] === "file" && e.name.toLowerCase().endsWith(".md"))
-      );
-      return [rootEntry, ...filtered];
-    }
-
-    function renderExplorer() {
-      const q = $("searchInput").value.trim().toLowerCase();
-      const container = $("fileList");
-      container.innerHTML = "";
-
-      if (q) {
-        $("currentPathView").textContent = `検索結果: "${$("searchInput").value.trim()}"`;
-        $("upBtn").disabled = true;
-        const hits = allEntries
-          .filter((e) => e[".tag"] === "file" && (e.name.toLowerCase().includes(q) || e.path_display.toLowerCase().includes(q)))
-          .sort((a, b) => a.path_display.localeCompare(b.path_display, "ja"));
-
-        if (!hits.length) {
-          container.innerHTML = `<div class="meta">該当する .md がないよ</div>`;
-          return;
-        }
-        hits.forEach((file) => container.appendChild(createFileButton(file)));
-        return;
-      }
-
-      if (currentFolder === null) {
-        $("currentPathView").textContent = "現在地: ルート（創作 / 日常）";
-        $("upBtn").disabled = true;
-        SOURCE_FOLDERS.forEach((p) => {
-          const entry = allEntries.find((e) => e.isRootSource && norm(e.path_display) === norm(p)) || {
-            ".tag": "folder",
-            name: p.split("/").pop(),
-            path_display: p,
-            path_lower: norm(p),
-          };
-          container.appendChild(createFolderButton(entry));
-        });
-        return;
-      }
-
-      $("currentPathView").textContent = `現在地: ${currentFolder}`;
-      $("upBtn").disabled = false;
-
-      const curNorm = norm(currentFolder);
-      const folders = allEntries
-        .filter((e) => e[".tag"] === "folder" && !e.isRootSource && norm(parentOf(e.path_display) || "") === curNorm)
-        .sort((a, b) => a.name.localeCompare(b.name, "ja"));
-
-      const files = allEntries
-        .filter((e) => e[".tag"] === "file" && norm(parentOf(e.path_display) || "") === curNorm)
-        .sort((a, b) => a.name.localeCompare(b.name, "ja"));
-
-      folders.forEach((f) => container.appendChild(createFolderButton(f)));
-      files.forEach((file) => container.appendChild(createFileButton(file)));
-
-      if (!folders.length && !files.length) {
-        container.innerHTML = `<div class="meta">このフォルダは空だよ</div>`;
-      }
-    }
-
-    function createFolderButton(folder) {
-      const btn = document.createElement("button");
-      btn.className = "entry-btn folder";
-      btn.innerHTML = `<span class="tag">📁 ${folder.name}</span><span class="meta">${folder.path_display}</span>`;
+        res = await
+an class="meta">${folder.path_display}</span>`;
       btn.onclick = () => {
         currentFolder = folder.path_display;
         renderExplorer();
